@@ -10,11 +10,25 @@
 
 namespace Camera {
 
-QtCameraInterface::QtCameraInterface(const Service::CAM::Flip& flip) {
+namespace {
+Qt::Orientations ToOrientations(Service::CAM::Flip flip) {
     using namespace Service::CAM;
-    flip_horizontal = basic_flip_horizontal = (flip == Flip::Horizontal) || (flip == Flip::Reverse);
-    flip_vertical = basic_flip_vertical = (flip == Flip::Vertical) || (flip == Flip::Reverse);
+    switch (flip) {
+    case Flip::Horizontal:
+        return Qt::Horizontal;
+    case Flip::Vertical:
+        return Qt::Vertical;
+    case Flip::Reverse:
+        return Qt::Horizontal | Qt::Vertical;
+    case Flip::None:
+    default:
+        return {};
+    }
 }
+} // Anonymous namespace
+
+QtCameraInterface::QtCameraInterface(Service::CAM::Flip flip)
+    : base_orient(ToOrientations(flip)), orient(base_orient) {}
 
 void QtCameraInterface::SetFormat(Service::CAM::OutputFormat output_format) {
     output_rgb = output_format == Service::CAM::OutputFormat::RGB565;
@@ -26,9 +40,7 @@ void QtCameraInterface::SetResolution(const Service::CAM::Resolution& resolution
 }
 
 void QtCameraInterface::SetFlip(Service::CAM::Flip flip) {
-    using namespace Service::CAM;
-    flip_horizontal = basic_flip_horizontal ^ (flip == Flip::Horizontal || flip == Flip::Reverse);
-    flip_vertical = basic_flip_vertical ^ (flip == Flip::Vertical || flip == Flip::Reverse);
+    orient = base_orient ^ ToOrientations(flip);
 }
 
 void QtCameraInterface::SetEffect(Service::CAM::Effect effect) {
@@ -38,13 +50,12 @@ void QtCameraInterface::SetEffect(Service::CAM::Effect effect) {
 }
 
 std::vector<u16> QtCameraInterface::ReceiveFrame() {
-    return CameraUtil::ProcessImage(QtReceiveFrame(), width, height, output_rgb, flip_horizontal,
-                                    flip_vertical);
+    return CameraUtil::ProcessImage(QtReceiveFrame(), width, height, output_rgb, orient);
 }
 
 std::unique_ptr<CameraInterface> QtCameraFactory::CreatePreview(const std::string& config,
                                                                 int width, int height,
-                                                                const Service::CAM::Flip& flip) {
+                                                                Service::CAM::Flip flip) {
     std::unique_ptr<CameraInterface> camera = Create(config, flip);
 
     if (camera->IsPreviewAvailable()) {
