@@ -38,12 +38,6 @@
 #define fileno _fileno
 #endif
 
-// 64 bit offsets for MSVC and MinGW. MinGW also needs this for using _wstat64
-#ifndef __MINGW64__
-#define stat _stat64
-#define fstat _fstat64
-#endif
-
 #else
 #ifdef __APPLE__
 #include <sys/param.h>
@@ -112,7 +106,7 @@ bool Exists(const std::string& filename) {
     StripTailDirSlashes(copy);
 
 #ifdef _WIN32
-    struct stat file_info;
+    struct _stat64 file_info;
     // Windows needs a slash to identify a driver root
     if (copy.size() != 0 && copy.back() == ':')
         copy += DIR_SEP_CHR;
@@ -133,18 +127,20 @@ bool IsDirectory(const std::string& filename) {
     return AndroidStorage::IsDirectory(filename);
 #endif
 
-    struct stat file_info;
-
     std::string copy(filename);
     StripTailDirSlashes(copy);
 
 #ifdef _WIN32
+    struct _stat64 file_info;
+
     // Windows needs a slash to identify a driver root
     if (copy.size() != 0 && copy.back() == ':')
         copy += DIR_SEP_CHR;
 
     int result = _wstat64(Common::UTF8ToUTF16W(copy).c_str(), &file_info);
 #else
+    struct stat file_info;
+
     int result = stat(copy.c_str(), &file_info);
 #endif
 
@@ -385,14 +381,15 @@ u64 GetSize(const std::string& filename) {
         return 0;
     }
 
-    struct stat buf;
 #ifdef _WIN32
+    struct _stat64 buf;
     if (_wstat64(Common::UTF8ToUTF16W(filename).c_str(), &buf) == 0)
 #elif ANDROID
     u64 result = AndroidStorage::GetSize(filename);
     LOG_TRACE(Common_Filesystem, "{}: {}", filename, result);
     return result;
 #else
+    struct stat buf;
     if (stat(filename.c_str(), &buf) == 0)
 #endif
     {
@@ -405,8 +402,13 @@ u64 GetSize(const std::string& filename) {
 }
 
 u64 GetSize(const int fd) {
+#ifdef _WIN32
+    struct _stat64 buf;
+    if (_fstat64(fd, &buf) != 0) {
+#else
     struct stat buf;
     if (fstat(fd, &buf) != 0) {
+#endif
         LOG_ERROR(Common_Filesystem, "GetSize: stat failed {}: {}", fd, GetLastErrorMsg());
         return 0;
     }
